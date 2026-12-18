@@ -1,0 +1,19 @@
+{
+  "name": "pelos",
+  "private": true,
+  "version": "1.0.0",
+  "description": "PelOS - an Ubuntu-inspired operating system portfolio that runs in the browser.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
