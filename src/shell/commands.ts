@@ -30,12 +30,30 @@ const PELOS_LOGO = [
 ];
 
 const FORTUNES = [
-  'There are only two hard things in Computer Science: cache invalidation and naming things.',
+  'There are only two hard things in Computer Science: cache invalidation, naming things, and off-by-one errors.',
   'It works on my machine. ¯\\_(ツ)_/¯',
   'First, solve the problem. Then, write the code. — John Johnson',
   'Talk is cheap. Show me the code. — Linus Torvalds',
   'Weeks of coding can save you hours of planning.',
   'A good programmer looks both ways before crossing a one-way street.',
+  'Programs must be written for people to read, and only incidentally for machines to execute. — Harold Abelson',
+  'Simplicity is prerequisite for reliability. — Edsger W. Dijkstra',
+  'Make it work, make it right, make it fast. — Kent Beck',
+  'Any fool can write code that a computer can understand. Good programmers write code that humans can understand. — Martin Fowler',
+  'Premature optimization is the root of all evil. — Donald Knuth',
+  'Debugging is twice as hard as writing the code in the first place. — Brian W. Kernighan',
+  'Code never lies, comments sometimes do. — Ron Jeffries',
+  'Deleted code is debugged code. — Jeff Sickel',
+  'Before software can be reusable it first has to be usable. — Ralph Johnson',
+  '99 little bugs in the code, 99 little bugs. Take one down, patch it around… 127 little bugs in the code.',
+  'Documentation is like sex: when it is good, it is very, very good; and when it is bad, it is better than nothing. — Dick Brandon',
+  'To understand recursion, one must first understand recursion.',
+  'There is no place like 127.0.0.1.',
+  'Linux is only free if your time has no value. — Jamie Zawinski',
+  'Always code as if the guy who ends up maintaining your code will be a violent psychopath who knows where you live. — John Woods',
+  'Walking on water and developing software from a specification are easy if both are frozen. — Edward V. Berard',
+  'In theory, there is no difference between theory and practice. In practice, there is. — Yogi Berra',
+  'A SQL query walks into a bar, walks up to two tables and asks: "Can I join you?"',
 ];
 
 export const commands: Command[] = [
