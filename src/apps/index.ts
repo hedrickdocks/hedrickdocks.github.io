@@ -1,4 +1,4 @@
-import { education, experience, os, profile, projects, skills, socials } from '../content/profile';
+import { os, profile, projects, skills, socials } from '../content/profile';
 import { HOME, basename, displayPath, resolvePath, type FsNode } from '../fs/vfs';
 import { icons } from '../desktop/icons';
 import type { AppContext, AppDefinition } from '../desktop/windowManager';
@@ -241,33 +241,12 @@ const resume: AppDefinition = {
   width: 760,
   height: 620,
   create() {
-    const page = h(
-      'article',
-      { class: 'resume-page' },
-      h('header', {}, h('h1', {}, profile.fullName), h('p', {}, `${profile.title} · ${profile.location} · ${profile.email}`)),
-      h('section', {}, h('h2', {}, 'Summary'), h('p', {}, profile.summary)),
-      h(
-        'section',
-        {},
-        h('h2', {}, 'Experience'),
-        experience.map((e) =>
-          h('div', { class: 'resume-item' }, h('div', { class: 'resume-row' }, h('strong', {}, `${e.role} — ${e.company}`), h('span', {}, e.period)), h('ul', {}, e.points.map((p) => h('li', {}, p)))),
-        ),
-      ),
-      h(
-        'section',
-        {},
-        h('h2', {}, 'Projects'),
-        projects.map((p) => h('div', { class: 'resume-item' }, h('div', { class: 'resume-row' }, h('strong', {}, p.name), h('span', {}, p.year)), h('p', {}, p.tagline))),
-      ),
-      h('section', {}, h('h2', {}, 'Skills'), Object.entries(skills).map(([g, items]) => h('p', {}, h('strong', {}, `${g}: `), items.join(', ')))),
-      h(
-        'section',
-        {},
-        h('h2', {}, 'Education'),
-        education.map((e) => h('div', { class: 'resume-row' }, h('span', {}, h('strong', {}, e.degree), ` — ${e.school}`), h('span', {}, e.period))),
-      ),
-    );
+    const frame = h('iframe', {
+      class: 'resume-frame',
+      src: os.resumeUrl,
+      title: 'resume.pdf',
+      loading: 'lazy',
+    });
     const el = h(
       'div',
       { class: 'app app-resume' },
@@ -279,7 +258,7 @@ const resume: AppDefinition = {
         h('a', { class: 'btn', href: os.resumeUrl, download: 'resume.pdf' }, h('span', { html: icons.download }), 'Download PDF'),
         h('a', { class: 'btn', href: os.resumeUrl, target: '_blank', rel: 'noopener noreferrer' }, h('span', { html: icons.external }), 'Open'),
       ),
-      h('div', { class: 'resume-scroll scroll' }, page),
+      frame,
     );
     return { el, title: 'resume.pdf — Document Viewer' };
   },

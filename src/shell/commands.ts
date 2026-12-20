@@ -179,7 +179,10 @@ export const commands: Command[] = [
         for (const p of e.points) rows.push(`    • ${escapeHtml(p)}`);
       }
       rows.push('', span('t-heading', 'Education'));
-      for (const e of education) rows.push(`  ${span('t-bold', e.degree)} — ${escapeHtml(e.school)} ${span('t-dim', e.period)}`);
+      for (const e of education) {
+        rows.push(`  ${span('t-bold', e.degree)} — ${escapeHtml(e.school)} ${span('t-dim', e.period)}`);
+        for (const p of e.points ?? []) rows.push(`    • ${escapeHtml(p)}`);
+      }
       io.html(rows.join('\n'));
     },
   },

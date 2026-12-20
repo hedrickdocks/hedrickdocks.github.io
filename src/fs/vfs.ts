@@ -163,7 +163,11 @@ function experienceText(): string {
     ...e.points.map((p) => `  • ${p}`),
     '',
   ]);
-  const edu = education.flatMap((e) => [`${e.degree}`, `  ${e.school} · ${e.period}`]);
+  const edu = education.flatMap((e) => [
+    `${e.degree}`,
+    `  ${e.school} · ${e.period}`,
+    ...(e.points ?? []).map((p) => `  • ${p}`),
+  ]);
   return ['EXPERIENCE', line(), ...exp, 'EDUCATION', line(), ...edu].join('\n');
 }
 
