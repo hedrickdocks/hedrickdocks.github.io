@@ -1,3 +1,12 @@
+/* IBM VGA 8x16 from The Ultimate Oldschool PC Font Pack by VileR (int10h.org, CC BY-SA 4.0) */
+@font-face {
+  font-family: 'IBM VGA 8x16';
+  src: url('/fonts/WebPlus_IBM_VGA_8x16.woff') format('woff');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
   color-scheme: dark;
   accent-color: var(--yaru-orange);
@@ -26,6 +35,7 @@
 
   --font-sans: 'Ubuntu', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'Ubuntu Mono', ui-monospace, 'Cascadia Mono', monospace;
+  --font-bios: 'IBM VGA 8x16', var(--font-mono);
 
   --topbar-h: 32px;
   --dock-w: 64px;
@@ -170,59 +180,273 @@ button {
   white-space: pre-wrap;
 }
 
-.boot-bios {
-  background: #07090d;
-  color: #c9d1d9;
+.boot-ami {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: #000000;
+  color: #c8cdd3;
+  font-family: var(--font-bios);
+  font-size: clamp(14px, 1.5vw, 16px);
+  line-height: 1.38;
+  font-synthesis: none;
+  -webkit-font-smoothing: none;
+  white-space: normal;
 }
 
-.bios-title {
+.ami-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-block-end: 6px;
+}
+
+.ami-brand {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-inline-size: 0;
+}
+
+.ami-logo {
+  flex: 0 0 auto;
+  display: block;
+  inline-size: clamp(98px, 12.5vw, 140px);
+  block-size: clamp(98px, 12.5vw, 140px);
+  object-fit: contain;
+}
+
+.ami-energy svg {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+}
+
+.ami-brand-text {
+  display: flex;
+  flex-direction: column;
+}
+
+.ami-vendor {
+  display: flex;
+  flex-direction: column;
+  color: #ffffff;
+  font-family: 'Libre Baskerville', Georgia, 'Times New Roman', serif;
+  font-size: clamp(1.55rem, 3.6vw, 2.55rem);
+  font-weight: 400;
+  line-height: 1.04;
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+}
+
+.ami-copy {
+  color: #e2e6ec;
+}
+
+.ami-rev {
+  color: #c8cdd3;
+}
+
+.ami-energy {
+  flex: 0 0 auto;
+  inline-size: clamp(118px, 16vw, 156px);
+}
+
+.ami-body {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow-y: auto;
+  white-space: pre-wrap;
+}
+
+.ami-line {
+  min-block-size: 1.35em;
+}
+
+.ami-bright {
   color: #ffffff;
   font-weight: 700;
 }
 
-.bios-foot {
-  position: absolute;
-  inset-block-end: 24px;
-  inset-inline-start: clamp(16px, 3vw, 32px);
-  color: #f5b971;
+.ami-drive-ok {
+  color: #d7f5dc;
 }
 
-.boot-grub {
+.ami-drive-locked {
+  color: #7d8590;
+}
+
+.ami-accent {
+  color: #f5d75c;
+}
+
+.ami-footer {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  background: #140510;
-  color: #f1f1f1;
+  gap: 4px;
+  padding-block-start: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.16);
 }
 
-.grub-title {
-  font-size: 1.05rem;
-  letter-spacing: 0.04em;
-}
-
-.grub-menu {
-  inline-size: min(560px, 92vw);
-  border: 1px solid rgba(255, 255, 255, 0.38);
-  padding: 10px;
-  background: rgba(0, 0, 0, 0.35);
-}
-
-.grub-entry {
-  padding: 5px 10px;
-}
-
-.grub-entry.active {
-  background: #f1f1f1;
-  color: #140510;
+.ami-prompt {
+  color: #f5d75c;
   font-weight: 700;
 }
 
-.grub-help {
-  font-size: 0.85rem;
-  color: #c7bcc3;
+.ami-build-id {
+  color: #8b949e;
+  font-size: 0.88em;
+  letter-spacing: 0.03em;
+}
+
+.bbs-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.52);
+}
+
+.bbs-dialog {
+  inline-size: min(640px, 94vw);
+  padding: 6px;
+  background: #0000a8;
+  color: #e8eefc;
+  border: 2px solid #c8d0dc;
+  box-shadow:
+    10px 10px 0 rgba(0, 0, 0, 0.82),
+    inset 0 0 0 2px #0000a8;
+  font-family: var(--font-bios);
+  font-size: clamp(14px, 1.5vw, 16px);
+  font-synthesis: none;
+  -webkit-font-smoothing: none;
+}
+
+.bbs-frame {
+  border: 2px solid #e8eefc;
+  padding: 14px 16px 12px;
+}
+
+.bbs-title {
+  margin-block-end: 12px;
+  padding-block-end: 8px;
+  border-bottom: 1px solid rgba(232, 238, 252, 0.55);
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 700;
   text-align: center;
+  letter-spacing: 0.02em;
+}
+
+.bbs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-block: 4px;
+}
+
+.bbs-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  inline-size: 100%;
+  padding: 8px 10px;
+  text-align: start;
+  color: #e8eefc;
+  border-radius: 0;
+}
+
+.bbs-entry.active {
+  background: #d8dce4;
+  color: #000080;
+  font-weight: 700;
+}
+
+.bbs-entry:not(.locked):focus-visible {
+  outline: 2px solid #ffff55;
+  outline-offset: -2px;
+}
+
+.bbs-entry-label {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bbs-entry-device {
+  flex: 0 0 auto;
+  font-size: 0.85em;
+  opacity: 0.82;
+}
+
+.bbs-entry.locked {
+  color: rgba(188, 198, 224, 0.42);
+  pointer-events: none;
+  user-select: none;
+  cursor: default;
+}
+
+.bbs-entry-lock {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: 0 0 auto;
+  font-size: 0.84em;
+  letter-spacing: 0.04em;
+}
+
+.bbs-lock-icon {
+  display: inline-flex;
+  inline-size: 13px;
+  block-size: 13px;
+}
+
+.bbs-lock-icon svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.bbs-divider {
+  block-size: 1px;
+  margin-block: 12px 10px;
+  background: rgba(232, 238, 252, 0.55);
+}
+
+.bbs-help {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  color: #d4def5;
+  font-size: 0.86em;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .ami-header {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .ami-energy {
+    inline-size: 120px;
+  }
+
+  .bbs-entry {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .bbs-entry-label {
+    white-space: normal;
+  }
 }
 
 .boot-log {

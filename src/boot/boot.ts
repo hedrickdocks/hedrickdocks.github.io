@@ -1,109 +1,276 @@
-import { os, profile, projects, skills } from '../content/profile';
-import { h, sleep } from '../utils/dom';
+import { os, profile, projects, skills, winOs } from '../content/profile';
+import { h, prefersReducedMotion, sleep } from '../utils/dom';
 import { escapeHtml } from '../utils/text';
-
-export interface BootOptions {
-  fast?: boolean;
-}
-
-export async function runBoot(root: HTMLElement, opts: BootOptions = {}): Promise<void> {
-  let skipped = false;
-  const screen = h('div', { class: 'boot', role: 'presentation' });
-  const hint = h('button', { class: 'boot-skip', type: 'button' }, 'Press any key to skip ⏭');
-  root.replaceChildren(screen, hint);
-
-  const skip = () => {
-    skipped = true;
-  };
-  const wait = (ms: number) => (skipped ? Promise.resolve() : sleep(ms));
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key !== 'Enter' && !e.key.startsWith('Arrow')) skip();
-  };
-  window.addEventListener('keydown', onKey);
-  hint.addEventListener('click', skip);
-  screen.addEventListener('click', skip);
-
-  try {
-    if (!opts.fast) {
-      await bios(screen, wait);
-      await grub(screen, wait, () => skipped);
-    }
-    await kernelLog(screen, wait, opts.fast ?? false);
-  } finally {
-    window.removeEventListener('keydown', onKey);
-  }
-}
+import { ENERGY_STAR_SVG, LOCK_BADGE_SVG } from './biosArt';
+import {
+  BOOT_ENTRIES,
+  canBootEntry,
+  initialSelectedIndex,
+  moveBootSelection,
+  type BootOsId,
+} from './dualBoot';
 
 type Wait = (ms: number) => Promise<void>;
 
-async function bios(screen: HTMLElement, wait: Wait) {
-  screen.className = 'boot boot-bios';
-  screen.replaceChildren();
-  const add = (text: string, cls = '') => {
-    const el = h('div', { class: cls }, text);
-    screen.append(el);
-    return el;
+export async function runBoot(root: HTMLElement): Promise<BootOsId> {
+  const reduced = prefersReducedMotion();
+  const screen = h('div', { class: 'boot boot-ami', role: 'presentation' });
+  const skipBtn = h('button', { class: 'boot-skip', type: 'button' }, 'Skip POST ⏭');
+  root.replaceChildren(screen, skipBtn);
+
+  let postSkipped = false;
+  const skipPost = () => {
+    postSkipped = true;
   };
-  add(`${os.name} BIOS v1.0.26, An Energy Star Ally`, 'bios-title');
-  add(`Copyright (C) 2026, ${profile.name} Systems, Inc.`);
-  add('');
-  await wait(250);
-  add('Main Processor : Coffee-powered Brain @ 3.00GHz');
-  const mem = add('Memory Testing : 0K');
-  for (let k = 0; k <= 16384; k += 1024) {
-    mem.textContent = `Memory Testing : ${k * 1024}K`;
-    await wait(35);
+  const waitPost: Wait = (ms) => {
+    if (postSkipped) return Promise.resolve();
+    return sleep(reduced ? Math.min(ms, 25) : ms);
+  };
+  const onPostKey = (e: KeyboardEvent) => {
+    if (e.key === ' ' || e.key === 'Escape' || e.key === 'F11') {
+      e.preventDefault();
+      skipPost();
+    }
+  };
+
+  window.addEventListener('keydown', onPostKey);
+  skipBtn.addEventListener('click', skipPost);
+  screen.addEventListener('click', skipPost);
+
+  try {
+    await amiPost(screen, waitPost, () => postSkipped || reduced);
+  } finally {
+    window.removeEventListener('keydown', onPostKey);
+    skipBtn.removeEventListener('click', skipPost);
+    screen.removeEventListener('click', skipPost);
+    skipBtn.remove();
   }
-  mem.textContent += ' OK';
-  add('');
-  await wait(150);
-  add(`Detecting Primary Master   ... PELOS-SSD ${Object.keys(skills).length}TB`);
-  await wait(150);
-  add(`Detecting Primary Slave    ... ${projects.length} Projects`);
-  await wait(150);
-  add('Detecting Secondary Master ... Curiosity Drive');
-  add('');
-  add('Press DEL to enter SETUP, F12 for Boot Menu', 'bios-foot');
-  await wait(700);
+
+  const chosenOs = await amiBbsPopup(screen);
+
+  let logSkipped = false;
+  const skipLog = () => {
+    logSkipped = true;
+  };
+  const waitLog: Wait = (ms) => (logSkipped ? Promise.resolve() : sleep(reduced ? Math.min(ms, 25) : ms));
+  const logSkipBtn = h('button', { class: 'boot-skip', type: 'button', onclick: skipLog }, 'Skip ⏭');
+  const onLogKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Enter' && !e.key.startsWith('Arrow')) skipLog();
+  };
+  root.append(logSkipBtn);
+  window.addEventListener('keydown', onLogKey);
+  screen.addEventListener('click', skipLog);
+
+  try {
+    await kernelLog(screen, waitLog);
+  } finally {
+    window.removeEventListener('keydown', onLogKey);
+    screen.removeEventListener('click', skipLog);
+    logSkipBtn.remove();
+  }
+
+  return chosenOs;
 }
 
-async function grub(screen: HTMLElement, wait: Wait, isSkipped: () => boolean) {
-  screen.className = 'boot boot-grub';
-  const entries = [`*${os.name}`, `Advanced options for ${os.name}`, 'Memory test (memtest86+x64.efi)', 'UEFI Firmware Settings'];
-  let selected = 0;
-  const list = h('div', { class: 'grub-menu' });
-  const render = () =>
-    list.replaceChildren(
-      ...entries.map((e, i) => h('div', { class: `grub-entry ${i === selected ? 'active' : ''}` }, e)),
-    );
-  render();
-  const countdown = h('div', { class: 'grub-help' });
-  screen.replaceChildren(
-    h('div', { class: 'grub-title' }, 'GNU GRUB  version 2.12'),
-    list,
-    h('div', { class: 'grub-help' }, 'Use the ↑ and ↓ keys to select which entry is highlighted.'),
-    h('div', { class: 'grub-help' }, "Press enter to boot the selected OS, 'e' to edit the commands before booting."),
-    countdown,
+async function amiPost(screen: HTMLElement, wait: Wait, isFast: () => boolean) {
+  screen.className = 'boot boot-ami';
+
+  const header = h(
+    'div',
+    { class: 'ami-header' },
+    h(
+      'div',
+      { class: 'ami-brand' },
+      h('img', {
+        class: 'ami-logo',
+        src: '/dyson-sun-logo.jpg',
+        alt: 'Solaris Energy Solutions Dyson Sun Logo',
+        width: '130',
+        height: '130',
+      }),
+      h(
+        'div',
+        { class: 'ami-brand-text' },
+        h(
+          'div',
+          { class: 'ami-vendor' },
+          h('span', {}, 'Solaris Energy'),
+          h('span', {}, 'Solutions, Inc.'),
+        ),
+      ),
+    ),
+    h('div', { class: 'ami-energy', html: ENERGY_STAR_SVG }),
   );
 
-  let booted = false;
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'ArrowDown') selected = Math.min(entries.length - 1, selected + 1);
-    else if (e.key === 'ArrowUp') selected = Math.max(0, selected - 1);
-    else if (e.key === 'Enter') booted = true;
-    render();
+  const body = h('div', { class: 'ami-body' });
+  const footer = h(
+    'div',
+    { class: 'ami-footer' },
+    h('div', { class: 'ami-prompt' }, 'Press DEL to run Setup, F11 for BBS POPUP'),
+    h('div', { class: 'ami-build-id' }, '64-0100-000001-00101111-122026-PELOPS-A001'),
+  );
+
+  screen.replaceChildren(header, body, footer);
+
+  const add = (text: string, cls = '') => {
+    const el = h('div', { class: `ami-line ${cls}`.trim() }, text);
+    body.append(el);
+    return el;
   };
-  window.addEventListener('keydown', onKey);
-  for (let s = 3; s > 0 && !booted && !isSkipped(); s--) {
-    countdown.textContent = `The highlighted entry will be executed automatically in ${s}s.`;
-    for (let t = 0; t < 10 && !booted && !isSkipped(); t++) await wait(100);
+
+  await wait(160);
+  add('PELOPS Firmware Systems(C) 2026 @hedrickdocks', 'ami-copy');
+  add('');
+  add('Dual-Boot BIOS Rev 2.06', 'ami-rev');
+  add('CPU : Coffee-powered Brain @ 3.00GHz (x86_64)', 'ami-bright');
+  add(' Speed : 3.00 GHz    Count : 8');
+  add('');
+
+  const mem = add('Memory Testing : 0K');
+  if (isFast()) {
+    mem.textContent = 'Memory Testing : 16777216K OK';
+  } else {
+    for (let k = 0; k <= 16384; k += 1024) {
+      mem.textContent = `Memory Testing : ${k * 1024}K`;
+      await wait(30);
+    }
+    mem.textContent = 'Memory Testing : 16777216K OK';
   }
-  window.removeEventListener('keydown', onKey);
-  screen.replaceChildren(h('div', {}, `Booting '${entries[0].replace('*', '')}'`), h('div', {}, ''), h('div', {}, `Loading Linux ${os.kernel} ...`), h('div', {}, 'Loading initial ramdisk ...'));
-  await wait(600);
+
+  add('USB Devices total: 0 Drive, 1 Keyboard, 1 Mouse, 0 Hub');
+  add('');
+  await wait(140);
+
+  add('Auto-Detecting Storage Controllers ...');
+  await wait(150);
+  add(
+    `  NVMe 0M.2_1 : PELOS-LNX-SSD (${Object.keys(skills).length}TB)  [Bootable — ${os.name} ${os.version}]`,
+    'ami-drive-ok',
+  );
+  await wait(150);
+  add(
+    `  NVMe 0M.2_2 : WINPEL-NT-SSD (${projects.length}00GB)  [Locked — ${winOs.name} Not Installed]`,
+    'ami-drive-locked',
+  );
+  await wait(140);
+  add('  SATA6G_1    : Curiosity-Archive Drive');
+  add('');
+  await wait(160);
+  add('F11 BBS POPUP invoked — Loading Boot Device Menu ...', 'ami-accent');
+  await wait(380);
 }
 
-async function kernelLog(screen: HTMLElement, wait: Wait, fast: boolean) {
+function amiBbsPopup(screen: HTMLElement): Promise<BootOsId> {
+  return new Promise((resolve) => {
+    let selected = initialSelectedIndex(BOOT_ENTRIES);
+    const list = h('div', {
+      class: 'bbs-list',
+      role: 'listbox',
+      'aria-label': 'Select boot device',
+    });
+
+    const backdrop = h(
+      'div',
+      { class: 'bbs-backdrop' },
+      h(
+        'div',
+        {
+          class: 'bbs-dialog',
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-labelledby': 'bbs-dialog-title',
+        },
+        h(
+          'div',
+          { class: 'bbs-frame' },
+          h('div', { id: 'bbs-dialog-title', class: 'bbs-title' }, 'Please select boot device:'),
+          list,
+          h('div', { class: 'bbs-divider', 'aria-hidden': 'true' }),
+          h(
+            'div',
+            { class: 'bbs-help' },
+            h('div', {}, '↑ and ↓ to move selection'),
+            h('div', {}, 'ENTER or Click to select boot device'),
+          ),
+        ),
+      ),
+    );
+
+    const finish = (id: BootOsId) => {
+      window.removeEventListener('keydown', onKey);
+      backdrop.remove();
+      resolve(id);
+    };
+
+    const render = () => {
+      list.replaceChildren(
+        ...BOOT_ENTRIES.map((entry, idx) => {
+          if (entry.locked || !entry.selectable) {
+            return h(
+              'div',
+              {
+                class: 'bbs-entry locked',
+                role: 'option',
+                'aria-selected': 'false',
+                'aria-disabled': 'true',
+                tabindex: '-1',
+              },
+              h('span', { class: 'bbs-entry-label' }, entry.label),
+              h(
+                'span',
+                { class: 'bbs-entry-lock' },
+                h('span', { class: 'bbs-lock-icon', html: LOCK_BADGE_SVG }),
+                entry.statusBadge ?? '[LOCKED]',
+              ),
+            );
+          }
+
+          const isActive = idx === selected;
+          const btn = h(
+            'button',
+            {
+              class: `bbs-entry ${isActive ? 'active' : ''}`.trim(),
+              type: 'button',
+              role: 'option',
+              'aria-selected': String(isActive),
+              onclick: () => {
+                selected = idx;
+                finish(entry.id);
+              },
+            },
+            h('span', { class: 'bbs-entry-label' }, entry.label),
+            h('span', { class: 'bbs-entry-device' }, entry.device),
+          );
+          return btn;
+        }),
+      );
+    };
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        selected = moveBootSelection(BOOT_ENTRIES, selected, 1);
+        render();
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        selected = moveBootSelection(BOOT_ENTRIES, selected, -1);
+        render();
+      } else if (e.key === 'Enter' || e.key === ' ') {
+        if (canBootEntry(BOOT_ENTRIES, selected)) {
+          e.preventDefault();
+          finish(BOOT_ENTRIES[selected].id);
+        }
+      }
+    };
+
+    render();
+    screen.append(backdrop);
+    window.addEventListener('keydown', onKey);
+    list.querySelector<HTMLButtonElement>('.bbs-entry.active')?.focus({ preventScroll: true });
+  });
+}
+
+async function kernelLog(screen: HTMLElement, wait: Wait) {
   screen.className = 'boot boot-log';
   screen.replaceChildren();
   const add = (html: string) => {
@@ -111,6 +278,12 @@ async function kernelLog(screen: HTMLElement, wait: Wait, fast: boolean) {
     screen.scrollTop = screen.scrollHeight;
   };
   const ts = (n: number) => `[${n.toFixed(6).padStart(12)}] `;
+
+  add(`Booting '${escapeHtml(os.name)} ${escapeHtml(os.version)}' ...`);
+  add(`Loading Linux ${escapeHtml(os.kernel)} ...`);
+  add('Loading initial ramdisk ...');
+  await wait(240);
+
   const kernel = [
     `Linux version ${os.kernel} (builder@${profile.hostname}) (gcc 13.2.0) #1 SMP PREEMPT_DYNAMIC`,
     'Command line: BOOT_IMAGE=/boot/vmlinuz root=UUID=c0ffee quiet splash portfolio=on',
@@ -130,18 +303,17 @@ async function kernelLog(screen: HTMLElement, wait: Wait, fast: boolean) {
     'Started GNOME Display Manager (on standby).',
     'Reached target Multi-User System.',
   ];
-  if (!fast) {
-    let t = 0;
-    for (const k of kernel) {
-      add(`<span class="log-ts">${ts(t)}</span>${escapeHtml(k)}`);
-      t += Math.random() * 0.4;
-      await wait(70);
-    }
-    await wait(200);
+
+  let t = 0;
+  for (const k of kernel) {
+    add(`<span class="log-ts">${ts(t)}</span>${escapeHtml(k)}`);
+    t += Math.random() * 0.4;
+    await wait(60);
   }
-  for (const s of fast ? services.slice(-4) : services) {
+  await wait(160);
+  for (const s of services) {
     add(`<span class="log-ok">[  OK  ]</span> ${escapeHtml(s)}`);
-    await wait(fast ? 60 : 120 + Math.random() * 120);
+    await wait(90 + Math.random() * 90);
   }
-  await wait(fast ? 150 : 400);
+  await wait(280);
 }

@@ -143,3 +143,9 @@ export const os = {
   kernel: '6.8.0-pelos',
   resumeUrl: '/resume.pdf',
 };
+
+export const winOs = {
+  name: 'WinPel',
+  family: 'Windows',
+  status: 'Locked',
+};

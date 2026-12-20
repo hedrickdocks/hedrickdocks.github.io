@@ -1,5 +1,13 @@
 import { allApps } from './apps';
 import { runBoot } from './boot/boot';
+import {
+  LEGACY_BOOT_KEY,
+  SESSION_KEY,
+  isSessionActive,
+  parseSession,
+  serializeSession,
+  type BootScreen,
+} from './boot/dualBoot';
 import { os, profile } from './content/profile';
 import { createDesktop, type Desktop } from './desktop/desktop';
 import { icons } from './desktop/icons';
@@ -7,7 +15,7 @@ import type { SessionActions } from './desktop/windowManager';
 import { buildFileSystem } from './fs/vfs';
 import { seedBinaries, type ShellHost } from './shell/shell';
 import { TerminalView } from './terminal/terminal';
-import { h, prefersReducedMotion, sleep, storageGet, storageSet } from './utils/dom';
+import { h, prefersReducedMotion, sleep, storageGet, storageRemove, storageSet } from './utils/dom';
 import { cmdLink, span, urlLink } from './utils/text';
 import './styles/main.css';
 
@@ -17,6 +25,8 @@ seedBinaries(fs);
 let desktop: Desktop | null = null;
 let tty: TerminalView | null = null;
 let generation = 0;
+let currentMode: 'boot' | 'tty' | 'desktop' | 'off' = 'boot';
+let lastActivityTouch = 0;
 
 const BANNER = String.raw`
  ____       _  ___  ____
@@ -25,9 +35,25 @@ const BANNER = String.raw`
 |  __/  __/| | |_| |___) |
 |_|   \___||_|\___/|____/`.slice(1);
 
+function invalidateSession() {
+  storageRemove(SESSION_KEY);
+  storageRemove(LEGACY_BOOT_KEY);
+  lastActivityTouch = 0;
+}
+
+function touchSession(screen: BootScreen, force = false) {
+  const now = Date.now();
+  if (!force && now - lastActivityTouch < 60_000) return;
+  lastActivityTouch = now;
+  storageSet(SESSION_KEY, serializeSession(screen, 'pelos', now));
+}
+
 const session: SessionActions = {
   logout: () => void startTTY({ quick: true }),
-  reboot: () => void boot(true),
+  reboot: () => {
+    invalidateSession();
+    void boot();
+  },
   shutdown: () => void powerOff(),
 };
 
@@ -35,7 +61,10 @@ const ttyHost: ShellHost = {
   inGUI: false,
   startGUI: () => void startGUI(),
   logout: () => void startTTY({ quick: true }),
-  reboot: () => void boot(true),
+  reboot: () => {
+    invalidateSession();
+    void boot();
+  },
   shutdown: () => void powerOff(),
   openFile: (_path, node) => {
     if (node.type === 'file' && node.kind === 'pdf' && node.url) {
@@ -59,17 +88,20 @@ function setHash(hash: string) {
   history.replaceState(null, '', hash ? `#${hash}` : location.pathname);
 }
 
-async function boot(fast: boolean) {
+async function boot() {
   const gen = teardown();
+  currentMode = 'boot';
   setHash('');
-  await runBoot(app, { fast });
+  await runBoot(app);
   if (gen !== generation) return;
-  storageSet('pelos.booted', '1');
-  await startTTY({ quick: fast });
+  touchSession('tty', true);
+  await startTTY({ quick: false });
 }
 
 async function startTTY({ quick = false } = {}) {
   const gen = teardown();
+  currentMode = 'tty';
+  touchSession('tty', true);
   setHash('');
   const term = new TerminalView({
     fs,
@@ -111,26 +143,32 @@ async function startTTY({ quick = false } = {}) {
   term.ready();
 }
 
-async function startGUI() {
+async function startGUI({ skipSplash = false } = {}) {
   const gen = teardown();
+  currentMode = 'desktop';
+  touchSession('desktop', true);
   setHash('desktop');
-  app.replaceChildren(
-    h(
-      'div',
-      { class: 'screen screen-splash' },
-      h('div', { class: 'splash-logo', html: icons.logo }),
-      h('div', { class: 'splash-name' }, os.name),
-      h('div', { class: 'splash-dots' }, h('i'), h('i'), h('i'), h('i'), h('i')),
-    ),
-  );
-  await sleep(prefersReducedMotion() ? 200 : 1600);
-  if (gen !== generation) return;
+  if (!skipSplash) {
+    app.replaceChildren(
+      h(
+        'div',
+        { class: 'screen screen-splash' },
+        h('div', { class: 'splash-logo', html: icons.logo }),
+        h('div', { class: 'splash-name' }, os.name),
+        h('div', { class: 'splash-dots' }, h('i'), h('i'), h('i'), h('i'), h('i')),
+      ),
+    );
+    await sleep(prefersReducedMotion() ? 200 : 1600);
+    if (gen !== generation) return;
+  }
   desktop = createDesktop(fs, session, allApps);
   app.replaceChildren(desktop.el);
 }
 
 async function powerOff() {
   const gen = teardown();
+  currentMode = 'off';
+  invalidateSession();
   setHash('');
   const screen = h('div', { class: 'boot boot-log' });
   app.replaceChildren(screen);
@@ -145,13 +183,38 @@ async function powerOff() {
     h(
       'div',
       { class: 'screen screen-off' },
-      h('button', { class: 'power-on', type: 'button', 'aria-label': 'Power on', html: icons.power, onclick: () => void boot(true) }),
+      h('button', { class: 'power-on', type: 'button', 'aria-label': 'Power on', html: icons.power, onclick: () => void boot() }),
       h('p', {}, 'Thanks for visiting! Press to power on.'),
     ),
   );
 }
 
+const onActivity = () => {
+  if (currentMode === 'desktop' || currentMode === 'tty') {
+    touchSession(currentMode);
+  }
+};
+window.addEventListener('pointerdown', onActivity, { passive: true });
+window.addEventListener('keydown', onActivity, { passive: true });
+
+document.addEventListener('visibilitychange', () => {
+  if (
+    document.visibilityState === 'visible' &&
+    (currentMode === 'desktop' || currentMode === 'tty') &&
+    !isSessionActive(storageGet(SESSION_KEY))
+  ) {
+    invalidateSession();
+    void boot();
+  }
+});
+
+const activeSession = parseSession(storageGet(SESSION_KEY));
 const hash = location.hash.slice(1);
-if (hash === 'desktop') void startGUI();
-else if (hash === 'terminal') void startTTY({ quick: true });
-else void boot(storageGet('pelos.booted') === '1' || prefersReducedMotion());
+if (activeSession) {
+  const targetScreen: BootScreen = hash === 'desktop' ? 'desktop' : hash === 'terminal' ? 'tty' : activeSession.screen;
+  if (targetScreen === 'desktop') void startGUI({ skipSplash: true });
+  else void startTTY({ quick: true });
+} else {
+  invalidateSession();
+  void boot();
+}
