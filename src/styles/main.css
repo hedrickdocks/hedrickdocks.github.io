@@ -360,7 +360,12 @@ button {
   border-radius: 0;
 }
 
-.bbs-entry.active {
+.bbs-entry:not(.locked):hover {
+  background: rgba(216, 220, 228, 0.22);
+}
+
+.bbs-entry.active,
+.bbs-entry.active:hover {
   background: #d8dce4;
   color: #000080;
   font-weight: 700;
@@ -369,6 +374,86 @@ button {
 .bbs-entry:not(.locked):focus-visible {
   outline: 2px solid #ffff55;
   outline-offset: -2px;
+}
+
+.boot-win11 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 56px;
+  background: #000000;
+  color: #ffffff;
+  white-space: normal;
+}
+
+.win11-boot-logo {
+  inline-size: clamp(76px, 9vw, 96px);
+  block-size: clamp(76px, 9vw, 96px);
+}
+
+.win11-boot-logo svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.win11-spinner {
+  inline-size: 38px;
+  block-size: 38px;
+  color: #ffffff;
+}
+
+.win11-spinner-svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  animation: win11-spin 1.6s linear infinite;
+}
+
+.win11-spinner-arc {
+  stroke-dasharray: 1 114;
+  stroke-dashoffset: 0;
+  animation: win11-arc 1.6s ease-in-out infinite;
+}
+
+.screen-win11-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: #0067c0;
+  color: #ffffff;
+  font-family: 'Segoe UI Variable Display', 'Segoe UI Variable Text', 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif;
+}
+
+.win11-state-label {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+}
+
+@keyframes win11-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes win11-arc {
+  0% {
+    stroke-dasharray: 1 114;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 72 114;
+    stroke-dashoffset: -22;
+  }
+  100% {
+    stroke-dasharray: 1 114;
+    stroke-dashoffset: -112;
+  }
 }
 
 .bbs-entry-label {

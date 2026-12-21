@@ -1,11 +1,12 @@
 import { allApps } from './apps';
-import { runBoot } from './boot/boot';
+import { renderWin11StateScreen, runBoot } from './boot/boot';
 import {
   LEGACY_BOOT_KEY,
   SESSION_KEY,
   isSessionActive,
   parseSession,
   serializeSession,
+  type BootOsId,
   type BootScreen,
 } from './boot/dualBoot';
 import { os, profile } from './content/profile';
@@ -17,7 +18,9 @@ import { seedBinaries, type ShellHost } from './shell/shell';
 import { TerminalView } from './terminal/terminal';
 import { h, prefersReducedMotion, sleep, storageGet, storageRemove, storageSet } from './utils/dom';
 import { cmdLink, span, urlLink } from './utils/text';
+import { createWinPelDesktop } from './winpel/desktop';
 import './styles/main.css';
+import './styles/win11.css';
 
 const app = document.getElementById('app')!;
 const fs = buildFileSystem();
@@ -25,6 +28,7 @@ seedBinaries(fs);
 let desktop: Desktop | null = null;
 let tty: TerminalView | null = null;
 let generation = 0;
+let activeOs: BootOsId = 'pelos';
 let currentMode: 'boot' | 'tty' | 'desktop' | 'off' = 'boot';
 let lastActivityTouch = 0;
 
@@ -41,11 +45,11 @@ function invalidateSession() {
   lastActivityTouch = 0;
 }
 
-function touchSession(screen: BootScreen, force = false) {
+function touchSession(screen: BootScreen, osId: BootOsId = activeOs, force = false) {
   const now = Date.now();
   if (!force && now - lastActivityTouch < 60_000) return;
   lastActivityTouch = now;
-  storageSet(SESSION_KEY, serializeSession(screen, 'pelos', now));
+  storageSet(SESSION_KEY, serializeSession(screen, osId, now));
 }
 
 const session: SessionActions = {
@@ -54,7 +58,13 @@ const session: SessionActions = {
     invalidateSession();
     void boot();
   },
-  shutdown: () => void powerOff(),
+  shutdown: () => void powerOff('pelos'),
+};
+
+const winSession: SessionActions = {
+  logout: () => void startWinPel(),
+  reboot: () => void restartFromWinPel(),
+  shutdown: () => void powerOff('winpel'),
 };
 
 const ttyHost: ShellHost = {
@@ -65,7 +75,7 @@ const ttyHost: ShellHost = {
     invalidateSession();
     void boot();
   },
-  shutdown: () => void powerOff(),
+  shutdown: () => void powerOff('pelos'),
   openFile: (_path, node) => {
     if (node.type === 'file' && node.kind === 'pdf' && node.url) {
       window.open(node.url, '_blank', 'noopener,noreferrer');
@@ -92,16 +102,44 @@ async function boot() {
   const gen = teardown();
   currentMode = 'boot';
   setHash('');
-  await runBoot(app);
+  const chosenOs = await runBoot(app);
   if (gen !== generation) return;
-  touchSession('tty', true);
-  await startTTY({ quick: false });
+  if (chosenOs === 'winpel') {
+    await startWinPel();
+  } else {
+    activeOs = 'pelos';
+    touchSession('tty', 'pelos', true);
+    await startTTY({ quick: false });
+  }
+}
+
+async function startWinPel() {
+  const gen = teardown();
+  activeOs = 'winpel';
+  currentMode = 'desktop';
+  touchSession('desktop', 'winpel', true);
+  setHash('winpel');
+  desktop = createWinPelDesktop(fs, winSession);
+  if (gen !== generation) return;
+  app.replaceChildren(desktop.el);
+}
+
+async function restartFromWinPel() {
+  const gen = teardown();
+  currentMode = 'boot';
+  invalidateSession();
+  setHash('');
+  app.replaceChildren(renderWin11StateScreen('Restarting'));
+  await sleep(prefersReducedMotion() ? 150 : 750);
+  if (gen !== generation) return;
+  await boot();
 }
 
 async function startTTY({ quick = false } = {}) {
   const gen = teardown();
+  activeOs = 'pelos';
   currentMode = 'tty';
-  touchSession('tty', true);
+  touchSession('tty', 'pelos', true);
   setHash('');
   const term = new TerminalView({
     fs,
@@ -145,8 +183,9 @@ async function startTTY({ quick = false } = {}) {
 
 async function startGUI({ skipSplash = false } = {}) {
   const gen = teardown();
+  activeOs = 'pelos';
   currentMode = 'desktop';
-  touchSession('desktop', true);
+  touchSession('desktop', 'pelos', true);
   setHash('desktop');
   if (!skipSplash) {
     app.replaceChildren(
@@ -165,20 +204,26 @@ async function startGUI({ skipSplash = false } = {}) {
   app.replaceChildren(desktop.el);
 }
 
-async function powerOff() {
+async function powerOff(fromOs: BootOsId = 'pelos') {
   const gen = teardown();
   currentMode = 'off';
   invalidateSession();
   setHash('');
-  const screen = h('div', { class: 'boot boot-log' });
-  app.replaceChildren(screen);
-  for (const s of ['Stopped GNOME Display Manager.', 'Stopped Resume Daemon.', 'Unmounted /home/guest.', 'Reached target Power-Off.']) {
-    screen.append(h('div', { html: `<span class="log-ok">[  OK  ]</span> ${s}` }));
-    await sleep(220);
+  if (fromOs === 'winpel') {
+    app.replaceChildren(renderWin11StateScreen('Shutting down'));
+    await sleep(prefersReducedMotion() ? 150 : 900);
+    if (gen !== generation) return;
+  } else {
+    const screen = h('div', { class: 'boot boot-log' });
+    app.replaceChildren(screen);
+    for (const s of ['Stopped GNOME Display Manager.', 'Stopped Resume Daemon.', 'Unmounted /home/guest.', 'Reached target Power-Off.']) {
+      screen.append(h('div', { html: `<span class="log-ok">[  OK  ]</span> ${s}` }));
+      await sleep(220);
+      if (gen !== generation) return;
+    }
+    await sleep(400);
     if (gen !== generation) return;
   }
-  await sleep(400);
-  if (gen !== generation) return;
   app.replaceChildren(
     h(
       'div',
@@ -191,7 +236,7 @@ async function powerOff() {
 
 const onActivity = () => {
   if (currentMode === 'desktop' || currentMode === 'tty') {
-    touchSession(currentMode);
+    touchSession(currentMode, activeOs);
   }
 };
 window.addEventListener('pointerdown', onActivity, { passive: true });
@@ -211,9 +256,13 @@ document.addEventListener('visibilitychange', () => {
 const activeSession = parseSession(storageGet(SESSION_KEY));
 const hash = location.hash.slice(1);
 if (activeSession) {
-  const targetScreen: BootScreen = hash === 'desktop' ? 'desktop' : hash === 'terminal' ? 'tty' : activeSession.screen;
-  if (targetScreen === 'desktop') void startGUI({ skipSplash: true });
-  else void startTTY({ quick: true });
+  if (activeSession.os === 'winpel') {
+    void startWinPel();
+  } else {
+    const targetScreen: BootScreen = hash === 'desktop' ? 'desktop' : hash === 'terminal' ? 'tty' : activeSession.screen;
+    if (targetScreen === 'desktop') void startGUI({ skipSplash: true });
+    else void startTTY({ quick: true });
+  }
 } else {
   invalidateSession();
   void boot();

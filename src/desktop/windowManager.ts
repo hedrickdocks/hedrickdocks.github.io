@@ -54,6 +54,19 @@ const ALL_SNAPS: readonly Exclude<Snap, null>[] = [
   'bottom-right',
 ];
 
+export interface CaptionIcons {
+  minimize: string;
+  maximize: string;
+  restore: string;
+  close: string;
+}
+
+export interface WindowManagerOptions {
+  captionIcons?: CaptionIcons;
+  snapLayouts?: boolean;
+  openFile?: (path: string, node: FsNode) => boolean;
+}
+
 export interface WindowState {
   id: string;
   app: AppDefinition;
@@ -83,10 +96,19 @@ export class WindowManager {
   private readonly onDocPointerDown: (e: PointerEvent) => void;
   private readonly onDocKeyDown: (e: KeyboardEvent) => void;
 
+  private readonly captionIcons: CaptionIcons;
+
   constructor(
     private readonly fs: VFS,
     private readonly session: SessionActions,
+    private readonly opts: WindowManagerOptions = {},
   ) {
+    this.captionIcons = opts.captionIcons ?? {
+      minimize: icons.minimize,
+      maximize: icons.maximize,
+      restore: icons.restore,
+      close: icons.close,
+    };
     this.preview = h('div', { class: 'snap-preview', hidden: true });
     this.winMenu = h('div', { class: 'popup-menu win-context-menu', role: 'menu', hidden: true });
     this.layer = h('div', { class: 'windows-layer' }, this.preview, this.winMenu);
@@ -116,6 +138,10 @@ export class WindowManager {
 
   getApp(id: string): AppDefinition | undefined {
     return this.apps.get(id);
+  }
+
+  get windowList(): WindowState[] {
+    return [...this.windows.values()];
   }
 
   windowsOf(appId: string): WindowState[] {
@@ -176,7 +202,11 @@ export class WindowManager {
       });
 
     const pinBadge = h('span', { class: 'win-pin-badge', title: 'Always on Top', html: icons.pin });
-    const maxBtn = button('win-max', icons.maximize, 'Maximize', () => this.toggleMaximize(id));
+    const maxBtn = button('win-max', this.captionIcons.maximize, 'Maximize', () => this.toggleMaximize(id));
+    let maxControl: HTMLElement = maxBtn;
+    if (this.opts.snapLayouts && !isMobile()) {
+      maxControl = this.buildSnapLayoutControl(id, maxBtn);
+    }
     const header = h(
       'header',
       { class: 'win-header' },
@@ -186,9 +216,9 @@ export class WindowManager {
       h(
         'div',
         { class: 'win-controls' },
-        button('win-min', icons.minimize, 'Minimize', () => this.minimize(id)),
-        maxBtn,
-        button('win-close', icons.close, 'Close', () => this.close(id)),
+        button('win-min', this.captionIcons.minimize, 'Minimize', () => this.minimize(id)),
+        maxControl,
+        button('win-close', this.captionIcons.close, 'Close', () => this.close(id)),
       ),
     );
     const body = h('div', { class: 'win-body' });
@@ -249,6 +279,7 @@ export class WindowManager {
   }
 
   openFile(path: string, node: FsNode): boolean {
+    if (this.opts.openFile) return this.opts.openFile(path, node);
     if (node.type === 'dir') return !!this.open('files', path);
     if (node.kind === 'pdf') return !!this.open('resume');
     return !!this.open('text', path);
@@ -415,7 +446,7 @@ export class WindowManager {
     if (snap) win.el.classList.add(`snap-${snap}`);
     const maxBtn = win.el.querySelector('.win-max');
     if (maxBtn) {
-      maxBtn.replaceChildren(fromHTML(snap === 'max' ? icons.restore : icons.maximize));
+      maxBtn.replaceChildren(fromHTML(snap === 'max' ? this.captionIcons.restore : this.captionIcons.maximize));
       maxBtn.setAttribute('aria-label', snap === 'max' ? 'Restore' : 'Maximize');
     }
     this.emit();
@@ -541,6 +572,79 @@ export class WindowManager {
         handle.addEventListener('pointerup', onUp);
       });
     }
+  }
+
+  private buildSnapLayoutControl(winId: string, maxBtn: HTMLElement): HTMLElement {
+    let showTimer = 0;
+    let hideTimer = 0;
+
+    const zoneBtn = (zone: Exclude<Snap, null>, cls: string, label: string) =>
+      h('button', {
+        class: `snap-zone ${cls}`,
+        type: 'button',
+        'aria-label': label,
+        title: label,
+        onclick: (e: Event) => {
+          e.stopPropagation();
+          hideNow();
+          this.snapWindow(winId, zone);
+        },
+      });
+
+    const flyout = h(
+      'div',
+      { class: 'win-snap-flyout', role: 'menu', 'aria-label': 'Snap layouts', hidden: true },
+      h(
+        'div',
+        { class: 'snap-layout sl-2col' },
+        zoneBtn('left', 'sz-full', 'Snap left half'),
+        zoneBtn('right', 'sz-full', 'Snap right half'),
+      ),
+      h(
+        'div',
+        { class: 'snap-layout sl-left-stack' },
+        zoneBtn('left', 'sz-span-y', 'Snap left half'),
+        zoneBtn('top-right', '', 'Snap top right'),
+        zoneBtn('bottom-right', '', 'Snap bottom right'),
+      ),
+      h(
+        'div',
+        { class: 'snap-layout sl-right-stack' },
+        zoneBtn('top-left', '', 'Snap top left'),
+        zoneBtn('right', 'sz-span-y', 'Snap right half'),
+        zoneBtn('bottom-left', '', 'Snap bottom left'),
+      ),
+      h(
+        'div',
+        { class: 'snap-layout sl-quad' },
+        zoneBtn('top-left', '', 'Snap top left'),
+        zoneBtn('top-right', '', 'Snap top right'),
+        zoneBtn('bottom-left', '', 'Snap bottom left'),
+        zoneBtn('bottom-right', '', 'Snap bottom right'),
+      ),
+    );
+
+    const hideNow = () => {
+      window.clearTimeout(showTimer);
+      window.clearTimeout(hideTimer);
+      flyout.hidden = true;
+    };
+
+    const wrap = h('div', { class: 'win-max-wrap' }, maxBtn, flyout);
+    wrap.addEventListener('pointerenter', () => {
+      window.clearTimeout(hideTimer);
+      showTimer = window.setTimeout(() => {
+        flyout.hidden = false;
+      }, 240);
+    });
+    wrap.addEventListener('pointerleave', () => {
+      window.clearTimeout(showTimer);
+      hideTimer = window.setTimeout(() => {
+        flyout.hidden = true;
+      }, 160);
+    });
+    maxBtn.addEventListener('click', hideNow);
+    return wrap;
   }
 
   private showPreview(snap: Snap): void {

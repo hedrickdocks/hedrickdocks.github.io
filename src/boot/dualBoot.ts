@@ -34,12 +34,11 @@ export const BOOT_ENTRIES: readonly BootEntry[] = [
   },
   {
     id: 'winpel',
-    label: `UEFI: ${winOs.name} (${winOs.family} Boot Manager)`,
-    osName: `${winOs.name} (${winOs.family})`,
+    label: `UEFI: ${winOs.name} ${winOs.version} (${winOs.family} Boot Manager)`,
+    osName: `${winOs.name} (${winOs.family} 11)`,
     device: 'P1: WINPEL-NT-SSD',
-    selectable: false,
-    locked: true,
-    statusBadge: '[LOCKED]',
+    selectable: true,
+    locked: false,
   },
 ];
 
@@ -89,7 +88,7 @@ export function parseSession(raw: string | null, now = Date.now()): BootSession 
   try {
     const parsed = JSON.parse(raw) as Partial<BootSession> | null;
     if (!parsed || typeof parsed !== 'object') return null;
-    if (parsed.os !== 'pelos') return null;
+    if (parsed.os !== 'pelos' && parsed.os !== 'winpel') return null;
     if (parsed.screen !== 'tty' && parsed.screen !== 'desktop') return null;
     if (typeof parsed.expiresAt !== 'number' || !Number.isFinite(parsed.expiresAt)) return null;
     if (parsed.expiresAt <= now) return null;

@@ -181,6 +181,8 @@ export const os = {
 
 export const winOs = {
   name: 'WinPel',
+  version: '11 Pro (24H2)',
+  build: '26100.2605',
   family: 'Windows',
-  status: 'Locked',
+  status: 'Bootable',
 };

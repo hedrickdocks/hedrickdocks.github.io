@@ -62,7 +62,8 @@ export async function runBoot(root: HTMLElement): Promise<BootOsId> {
   screen.addEventListener('click', skipLog);
 
   try {
-    await kernelLog(screen, waitLog);
+    if (chosenOs === 'winpel') await win11BootSplash(screen, waitLog);
+    else await kernelLog(screen, waitLog);
   } finally {
     window.removeEventListener('keydown', onLogKey);
     screen.removeEventListener('click', skipLog);
@@ -149,8 +150,8 @@ async function amiPost(screen: HTMLElement, wait: Wait, isFast: () => boolean) {
   );
   await wait(150);
   add(
-    `  NVMe 0M.2_2 : WINPEL-NT-SSD (${projects.length}00GB)  [Locked — ${winOs.name} Not Installed]`,
-    'ami-drive-locked',
+    `  NVMe 0M.2_2 : WINPEL-NT-SSD (${projects.length}00GB)  [Bootable — ${winOs.name} ${winOs.version}]`,
+    'ami-drive-ok',
   );
   await wait(140);
   add('  SATA6G_1    : Curiosity-Archive Drive');
@@ -202,6 +203,16 @@ function amiBbsPopup(screen: HTMLElement): Promise<BootOsId> {
       resolve(id);
     };
 
+    const syncSelection = () => {
+      const buttons = list.querySelectorAll<HTMLButtonElement>('button.bbs-entry');
+      buttons.forEach((btn) => {
+        const idx = Number(btn.dataset.idx);
+        const isActive = idx === selected;
+        btn.classList.toggle('active', isActive);
+        btn.setAttribute('aria-selected', String(isActive));
+      });
+    };
+
     const render = () => {
       list.replaceChildren(
         ...BOOT_ENTRIES.map((entry, idx) => {
@@ -232,7 +243,12 @@ function amiBbsPopup(screen: HTMLElement): Promise<BootOsId> {
               class: `bbs-entry ${isActive ? 'active' : ''}`.trim(),
               type: 'button',
               role: 'option',
+              'data-idx': String(idx),
               'aria-selected': String(isActive),
+              onpointerenter: () => {
+                selected = idx;
+                syncSelection();
+              },
               onclick: () => {
                 selected = idx;
                 finish(entry.id);
@@ -250,11 +266,11 @@ function amiBbsPopup(screen: HTMLElement): Promise<BootOsId> {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
         selected = moveBootSelection(BOOT_ENTRIES, selected, 1);
-        render();
+        syncSelection();
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         selected = moveBootSelection(BOOT_ENTRIES, selected, -1);
-        render();
+        syncSelection();
       } else if (e.key === 'Enter' || e.key === ' ') {
         if (canBootEntry(BOOT_ENTRIES, selected)) {
           e.preventDefault();
@@ -316,4 +332,33 @@ async function kernelLog(screen: HTMLElement, wait: Wait) {
     await wait(90 + Math.random() * 90);
   }
   await wait(280);
+}
+
+const WIN11_BOOT_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88" aria-hidden="true">
+  <rect x="0" y="0" width="41" height="41" fill="#0078d4"/>
+  <rect x="47" y="0" width="41" height="41" fill="#0078d4"/>
+  <rect x="0" y="47" width="41" height="41" fill="#0078d4"/>
+  <rect x="47" y="47" width="41" height="41" fill="#0078d4"/>
+</svg>`;
+
+const WIN11_SPINNER_SVG = `<svg class="win11-spinner-svg" viewBox="0 0 44 44" aria-hidden="true">
+  <circle class="win11-spinner-arc" cx="22" cy="22" r="18" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+</svg>`;
+
+async function win11BootSplash(screen: HTMLElement, wait: Wait) {
+  screen.className = 'boot boot-win11';
+  screen.replaceChildren(
+    h('div', { class: 'win11-boot-logo', html: WIN11_BOOT_LOGO_SVG }),
+    h('div', { class: 'win11-spinner', role: 'status', 'aria-label': `Starting ${winOs.name}`, html: WIN11_SPINNER_SVG }),
+  );
+  await wait(1500);
+}
+
+export function renderWin11StateScreen(label?: string): HTMLElement {
+  return h(
+    'div',
+    { class: 'screen screen-win11-state', role: 'status', 'aria-live': 'polite' },
+    h('div', { class: 'win11-spinner', html: WIN11_SPINNER_SVG }),
+    label ? h('p', { class: 'win11-state-label' }, label) : null,
+  );
 }
