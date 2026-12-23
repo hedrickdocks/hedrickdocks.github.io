@@ -334,11 +334,34 @@ async function kernelLog(screen: HTMLElement, wait: Wait) {
   await wait(280);
 }
 
-const WIN11_BOOT_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88" aria-hidden="true">
-  <rect x="0" y="0" width="41" height="41" fill="#0078d4"/>
-  <rect x="47" y="0" width="41" height="41" fill="#0078d4"/>
-  <rect x="0" y="47" width="41" height="41" fill="#0078d4"/>
-  <rect x="47" y="47" width="41" height="41" fill="#0078d4"/>
+const WIN11_BOOT_LOGO_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" aria-hidden="true">
+  <defs>
+    <radialGradient id="dyson-core-boot" cx="40%" cy="37%" r="63%">
+      <stop offset="0%" stop-color="#fffdf0"/>
+      <stop offset="28%" stop-color="#ffd65c"/>
+      <stop offset="68%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#c25106"/>
+    </radialGradient>
+    <radialGradient id="dyson-halo-boot" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.34"/>
+      <stop offset="65%" stop-color="#b45309" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <circle cx="50" cy="50" r="49" fill="url(#dyson-halo-boot)"/>
+  <line x1="50" y1="2" x2="50" y2="25.5" stroke="#d98a1e" stroke-width="1.15" opacity="0.82"/>
+  <line x1="50" y1="74.5" x2="50" y2="98" stroke="#d98a1e" stroke-width="1.15" opacity="0.82"/>
+  <line x1="2" y1="50" x2="25.5" y2="50" stroke="#d98a1e" stroke-width="1.15" opacity="0.82"/>
+  <line x1="74.5" y1="50" x2="98" y2="50" stroke="#d98a1e" stroke-width="1.15" opacity="0.82"/>
+  <circle cx="50" cy="50" r="43.5" fill="none" stroke="#8a440a" stroke-width="0.8" opacity="0.6"/>
+  <circle cx="50" cy="50" r="43.5" fill="none" stroke="#df7a18" stroke-width="2" stroke-dasharray="36 22 14 24 38 20 16 26" transform="rotate(14 50 50)"/>
+  <circle cx="50" cy="50" r="38" fill="none" stroke="#d4831c" stroke-width="1.1" opacity="0.78"/>
+  <circle cx="50" cy="50" r="32" fill="none" stroke="#9e530e" stroke-width="0.85" opacity="0.58"/>
+  <circle cx="50" cy="50" r="32" fill="none" stroke="#f6b93b" stroke-width="3.2" stroke-dasharray="25 16 21 15 26 16 20 17" transform="rotate(-24 50 50)"/>
+  <circle cx="50" cy="50" r="24.5" fill="none" stroke="#e89b25" stroke-width="1.2" stroke-dasharray="10 3.2 2.6 3.2 14 3.8" opacity="0.9"/>
+  <circle cx="50" cy="50" r="21.2" fill="#f59e0b" opacity="0.22"/>
+  <circle cx="50" cy="50" r="19" fill="url(#dyson-core-boot)"/>
+  <polygon points="50,43.8 56.2,50 50,56.2 43.8,50" fill="none" stroke="#fff9db" stroke-width="1.35" opacity="0.94"/>
 </svg>`;
 
 const WIN11_SPINNER_SVG = `<svg class="win11-spinner-svg" viewBox="0 0 44 44" aria-hidden="true">

@@ -1,8 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { HOME, buildFileSystem } from '../fs/vfs';
+import { resolveBrowserInput } from './browser';
 import { WIN11_GRID_COLS, WIN11_GRID_ROWS, win11GridMetrics, win11PointToSlot, win11SlotToPoint, win11SnapGroupToGrid } from './grid';
 import { WIN_HOME, WinShell, normalizeWinPath, resolveWinTarget, vfsToWinPath, winToVfsPath } from './powershell';
-import { DEFAULT_DARK_WALLPAPER, DEFAULT_LIGHT_WALLPAPER, WinPelSettingsStore, sanitizeWinPelSettings } from './settings';
+import {
+  DEFAULT_DARK_WALLPAPER,
+  DEFAULT_LIGHT_WALLPAPER,
+  DEFAULT_WIFI_NETWORK,
+  WinPelSettingsStore,
+  sanitizeWinPelSettings,
+} from './settings';
 
 describe('WinPelSettingsStore', () => {
   it('defaults to Windows 11 Light Mode with nature landscape wallpaper', () => {
@@ -11,6 +18,30 @@ describe('WinPelSettingsStore', () => {
     expect(s.theme).toBe('light');
     expect(s.wallpaper).toBe(DEFAULT_LIGHT_WALLPAPER);
     expect(s.taskbarAlign).toBe('center');
+    expect(s.wifiNetwork).toBe(DEFAULT_WIFI_NETWORK);
+    expect(s.monoAudio).toBe(true);
+    expect(s.magnifier).toBe(false);
+    expect(s.narrator).toBe(false);
+    expect(s.colorFilters).toBe(false);
+    expect(s.voiceAccess).toBe(false);
+    expect(s.stickyKeys).toBe(false);
+    expect(s.autoArrangeIcons).toBe(false);
+    expect(s.alignIconsToGrid).toBe(true);
+    expect(s.showDesktopIcons).toBe(true);
+    expect(s.desktopSort).toBe('name');
+  });
+
+  it('persists Wi-Fi disconnection and accessibility toggles cleanly', () => {
+    const store = new WinPelSettingsStore('test.winpel.qs');
+    store.update({ wifiNetwork: '', colorFilters: true, monoAudio: false });
+    expect(store.get().wifiNetwork).toBe('');
+    expect(store.get().colorFilters).toBe(true);
+    expect(store.get().monoAudio).toBe(false);
+
+    const sanitized = sanitizeWinPelSettings({ wifiNetwork: 123, monoAudio: 'yes', desktopSort: 'invalid' });
+    expect(sanitized.wifiNetwork).toBe(DEFAULT_WIFI_NETWORK);
+    expect(sanitized.monoAudio).toBe(true);
+    expect(sanitized.desktopSort).toBe('name');
   });
 
   it('auto-swaps default nature wallpapers when toggling light and dark mode', () => {
@@ -110,6 +141,12 @@ describe('WinPel path mapping & PowerShell (WinShell)', () => {
 
     expect(shell.execute('shutdown')).toBe(0);
     expect(host.shutdown).toHaveBeenCalledTimes(1);
+
+    expect(shell.execute('start browser')).toBe(0);
+    expect(host.openApp).toHaveBeenCalledWith('browser');
+
+    expect(shell.execute('start https://www.google.com')).toBe(0);
+    expect(host.openApp).toHaveBeenCalledWith('browser', 'https://www.google.com');
   });
 
   it('supports Tab completion for commands and file paths', () => {
@@ -141,5 +178,45 @@ describe('WinPel 21x9 desktop icon grid', () => {
     expect(snapped.b).not.toEqual(snapped.a);
     expect(snapped.b.col).toBeLessThan(21);
     expect(snapped.b.row).toBeLessThan(9);
+  });
+});
+
+describe('WinPel Browser URL & Google Search resolver', () => {
+  it('routes blank and newtab inputs to native Google New Tab', () => {
+    expect(resolveBrowserInput('').kind).toBe('newtab');
+    expect(resolveBrowserInput('browser://newtab').kind).toBe('newtab');
+  });
+
+  it('converts plain text into embedded Google Search URLs with igu=1', () => {
+    const res = resolveBrowserInput('dyson sphere energy');
+    expect(res.kind).toBe('iframe');
+    if (res.kind === 'iframe') {
+      expect(res.embedUrl).toBe('https://www.google.com/search?igu=1&q=dyson%20sphere%20energy');
+      expect(res.displayUrl).toBe('https://www.google.com/search?q=dyson%20sphere%20energy');
+    }
+  });
+
+  it('normalizes domains, injects igu=1 for Google, embeds YouTube, guards frame-blocked hosts, and allows local PDF', () => {
+    const wiki = resolveBrowserInput('en.wikipedia.org/wiki/Windows_11');
+    expect(wiki.kind).toBe('iframe');
+    if (wiki.kind === 'iframe') expect(wiki.embedUrl).toBe('https://en.wikipedia.org/wiki/Windows_11');
+
+    const google = resolveBrowserInput('https://www.google.com/search?q=winpel');
+    expect(google.kind).toBe('iframe');
+    if (google.kind === 'iframe') {
+      expect(google.embedUrl).toContain('igu=1');
+      expect(google.displayUrl).not.toContain('igu=1');
+    }
+
+    const yt = resolveBrowserInput('https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+    expect(yt.kind).toBe('iframe');
+    if (yt.kind === 'iframe') expect(yt.embedUrl).toBe('https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+
+    const gh = resolveBrowserInput('https://github.com/hedrickdocks');
+    expect(gh.kind).toBe('external-only');
+
+    const pdf = resolveBrowserInput('/resume.pdf');
+    expect(pdf.kind).toBe('iframe');
+    expect(pdf.isLocal).toBe(true);
   });
 });

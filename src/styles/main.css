@@ -388,8 +388,8 @@ button {
 }
 
 .win11-boot-logo {
-  inline-size: clamp(76px, 9vw, 96px);
-  block-size: clamp(76px, 9vw, 96px);
+  inline-size: clamp(96px, 11vw, 124px);
+  block-size: clamp(96px, 11vw, 124px);
 }
 
 .win11-boot-logo svg {

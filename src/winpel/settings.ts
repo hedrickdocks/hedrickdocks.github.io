@@ -3,6 +3,7 @@ import { storageGet, storageSet } from '../utils/dom';
 
 export type Win11Theme = 'light' | 'dark';
 export type Win11TaskbarAlign = 'center' | 'left';
+export type Win11DesktopSort = 'name' | 'size' | 'type' | 'date';
 
 export interface Win11Accent {
   id: string;
@@ -69,11 +70,27 @@ export interface WinPelSettings {
   iconSize: IconSizePreset;
   brightness: number;
   volume: number;
+  muted: boolean;
   nightLight: boolean;
   wifi: boolean;
+  wifiNetwork: string;
   bluetooth: boolean;
+  airplaneMode: boolean;
+  liveCaptions: boolean;
   batterySaver: boolean;
+  magnifier: boolean;
+  narrator: boolean;
+  colorFilters: boolean;
+  monoAudio: boolean;
+  voiceAccess: boolean;
+  stickyKeys: boolean;
+  autoArrangeIcons: boolean;
+  alignIconsToGrid: boolean;
+  showDesktopIcons: boolean;
+  desktopSort: Win11DesktopSort;
 }
+
+export const DEFAULT_WIFI_NETWORK = 'Panic At The Cisco';
 
 export const DEFAULT_WINPEL_SETTINGS: WinPelSettings = {
   theme: 'light',
@@ -83,11 +100,27 @@ export const DEFAULT_WINPEL_SETTINGS: WinPelSettings = {
   iconSize: 'standard',
   brightness: 100,
   volume: 80,
+  muted: false,
   nightLight: false,
   wifi: true,
-  bluetooth: true,
+  wifiNetwork: DEFAULT_WIFI_NETWORK,
+  bluetooth: false,
+  airplaneMode: false,
+  liveCaptions: false,
   batterySaver: false,
+  magnifier: false,
+  narrator: false,
+  colorFilters: false,
+  monoAudio: true,
+  voiceAccess: false,
+  stickyKeys: false,
+  autoArrangeIcons: false,
+  alignIconsToGrid: true,
+  showDesktopIcons: true,
+  desktopSort: 'name',
 };
+
+const VALID_SORT_KEYS = new Set<Win11DesktopSort>(['name', 'size', 'type', 'date']);
 
 const VALID_ICON_SIZES = new Set<IconSizePreset>(['tiny', 'small', 'standard', 'large']);
 
@@ -112,10 +145,27 @@ export function sanitizeWinPelSettings(raw: unknown): WinPelSettings {
     iconSize,
     brightness: num(src.brightness, 35, 100, DEFAULT_WINPEL_SETTINGS.brightness),
     volume: num(src.volume, 0, 100, DEFAULT_WINPEL_SETTINGS.volume),
+    muted: typeof src.muted === 'boolean' ? src.muted : false,
     nightLight: typeof src.nightLight === 'boolean' ? src.nightLight : false,
     wifi: typeof src.wifi === 'boolean' ? src.wifi : true,
-    bluetooth: typeof src.bluetooth === 'boolean' ? src.bluetooth : true,
+    wifiNetwork: typeof src.wifiNetwork === 'string' ? src.wifiNetwork : DEFAULT_WIFI_NETWORK,
+    bluetooth: typeof src.bluetooth === 'boolean' ? src.bluetooth : false,
+    airplaneMode: typeof src.airplaneMode === 'boolean' ? src.airplaneMode : false,
+    liveCaptions: typeof src.liveCaptions === 'boolean' ? src.liveCaptions : false,
     batterySaver: typeof src.batterySaver === 'boolean' ? src.batterySaver : false,
+    magnifier: typeof src.magnifier === 'boolean' ? src.magnifier : false,
+    narrator: typeof src.narrator === 'boolean' ? src.narrator : false,
+    colorFilters: typeof src.colorFilters === 'boolean' ? src.colorFilters : false,
+    monoAudio: typeof src.monoAudio === 'boolean' ? src.monoAudio : true,
+    voiceAccess: typeof src.voiceAccess === 'boolean' ? src.voiceAccess : false,
+    stickyKeys: typeof src.stickyKeys === 'boolean' ? src.stickyKeys : false,
+    autoArrangeIcons: typeof src.autoArrangeIcons === 'boolean' ? src.autoArrangeIcons : false,
+    alignIconsToGrid: typeof src.alignIconsToGrid === 'boolean' ? src.alignIconsToGrid : true,
+    showDesktopIcons: typeof src.showDesktopIcons === 'boolean' ? src.showDesktopIcons : true,
+    desktopSort:
+      typeof src.desktopSort === 'string' && VALID_SORT_KEYS.has(src.desktopSort as Win11DesktopSort)
+        ? (src.desktopSort as Win11DesktopSort)
+        : 'name',
   };
 }
 

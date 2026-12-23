@@ -213,6 +213,10 @@ const APP_ALIASES: Record<string, string> = {
   cmd: 'terminal',
   edge: 'resume',
   resume: 'resume',
+  browser: 'browser',
+  chrome: 'browser',
+  web: 'browser',
+  google: 'browser',
   notepad: 'notepad',
   settings: 'settings',
   about: 'about',
@@ -592,6 +596,11 @@ export class WinShell {
   private cmdStart(arg?: string): number {
     if (!arg) {
       this.host.openApp('explorer');
+      return 0;
+    }
+    if (/^https?:\/\//i.test(arg)) {
+      this.io.print(`Opening ${arg} in Browser…`, 'ps-accent');
+      this.host.openApp('browser', arg);
       return 0;
     }
     const appId = APP_ALIASES[arg.toLowerCase()];

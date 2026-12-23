@@ -3,9 +3,10 @@ import type { AppDefinition } from '../desktop/windowManager';
 import { HOME, basename, dirname, type FsNode } from '../fs/vfs';
 import { h } from '../utils/dom';
 import { renderMarkdown } from '../utils/text';
+import { browserApp } from './browser';
 import { winIcons } from './icons';
 import { WIN_HOME, WinTerminalView, vfsToWinPath, type WinDrive } from './powershell';
-import { WIN11_ACCENTS, WIN11_WALLPAPERS, winPelSettings, type WinPelSettings } from './settings';
+import { DEFAULT_WIFI_NETWORK, WIN11_ACCENTS, WIN11_WALLPAPERS, winPelSettings, type WinPelSettings } from './settings';
 
 type ExplorerMode = { kind: 'this-pc' } | { kind: 'recycle-bin' } | { kind: 'vfs'; drive: WinDrive; path: string };
 
@@ -333,17 +334,17 @@ const notepadApp: AppDefinition = {
     const body = h('div', { class: 'np-body scroll' });
     const toggleBtn = isMd
       ? h(
-          'button',
-          {
-            class: 'np-menu-btn np-mode-btn',
-            type: 'button',
-            onclick: () => {
-              rendered = !rendered;
-              renderBody();
-            },
+        'button',
+        {
+          class: 'np-menu-btn np-mode-btn',
+          type: 'button',
+          onclick: () => {
+            rendered = !rendered;
+            renderBody();
           },
-          'Raw Markdown',
-        )
+        },
+        'Raw Markdown',
+      )
       : null;
 
     const renderBody = () => {
@@ -533,7 +534,7 @@ const contactApp: AppDefinition = {
   },
 };
 
-type WinSettingsPage = 'personalization' | 'taskbar' | 'system' | 'about';
+type WinSettingsPage = 'personalization' | 'taskbar' | 'network' | 'system' | 'about';
 
 const settingsApp: AppDefinition = {
   id: 'settings',
@@ -542,8 +543,41 @@ const settingsApp: AppDefinition = {
   width: 860,
   height: 600,
   create(ctx, arg) {
-    let page: WinSettingsPage =
-      arg === 'taskbar' || arg === 'system' || arg === 'about' ? arg : 'personalization';
+    type NetTool = null | 'diagnose' | 'speedtest';
+    let page: WinSettingsPage = 'personalization';
+    let netTool: NetTool = null;
+    let diagState: { status: 'idle' | 'running' | 'ok' | 'issue'; steps: string[]; issue?: string } = {
+      status: 'idle',
+      steps: [],
+    };
+    let speedState: { status: 'idle' | 'running' | 'done' | 'offline'; progress: number; down: number; up: number; ping: number } = {
+      status: 'idle',
+      progress: 0,
+      down: 0,
+      up: 0,
+      ping: 0,
+    };
+    const timers: number[] = [];
+    const clearTimers = () => {
+      while (timers.length) window.clearTimeout(timers.pop());
+    };
+
+    const parseArg = (a?: string) => {
+      if (a === 'taskbar' || a === 'system' || a === 'about' || a === 'network') {
+        page = a;
+        netTool = null;
+      } else if (a === 'network:diagnose') {
+        page = 'network';
+        netTool = 'diagnose';
+      } else if (a === 'network:speedtest') {
+        page = 'network';
+        netTool = 'speedtest';
+      } else if (a === 'personalization') {
+        page = 'personalization';
+        netTool = null;
+      }
+    };
+    parseArg(arg);
 
     const nav = h('aside', { class: 'ws-nav' });
     const body = h('div', { class: 'ws-content scroll' });
@@ -552,9 +586,100 @@ const settingsApp: AppDefinition = {
     const navDef: [WinSettingsPage, string][] = [
       ['personalization', 'Personalization'],
       ['taskbar', 'Taskbar'],
+      ['network', 'Network & internet'],
       ['system', 'System'],
       ['about', 'About'],
     ];
+
+    const runDiagnostics = () => {
+      clearTimers();
+      netTool = 'diagnose';
+      const s = winPelSettings.get();
+      diagState = { status: 'running', steps: ['Checking network adapter status...'] };
+      render();
+
+      timers.push(
+        window.setTimeout(() => {
+          if (s.airplaneMode) {
+            diagState = {
+              status: 'issue',
+              steps: ['Checked network adapter status', 'Airplane mode is currently enabled'],
+              issue: 'Turn off Airplane mode to restore Wi-Fi connectivity.',
+            };
+            render();
+            return;
+          }
+          if (!s.wifi || !s.wifiNetwork) {
+            diagState = {
+              status: 'issue',
+              steps: [
+                'Checked network adapter status',
+                !s.wifi ? 'Wi-Fi radio is turned off' : 'No Wi-Fi network is currently connected',
+              ],
+              issue: `Turn on Wi-Fi and connect to ${DEFAULT_WIFI_NETWORK}.`,
+            };
+            render();
+            return;
+          }
+          const activeNet = s.wifiNetwork;
+          diagState = {
+            status: 'running',
+            steps: ['Checked network adapter status', `Verified Wi-Fi association (${activeNet})...`],
+          };
+          render();
+          timers.push(
+            window.setTimeout(() => {
+              diagState = {
+                status: 'ok',
+                steps: [
+                  'Network adapter: Intel Wi-Fi 6E AX211 — Working properly',
+                  `Wi-Fi connection: ${activeNet} (5 GHz, WPA3) — Connected`,
+                  'DNS & default gateway: Reachable (14 ms)',
+                ],
+              };
+              render();
+            }, 520),
+          );
+        }, 420),
+      );
+    };
+
+    const runSpeedTest = () => {
+      clearTimers();
+      netTool = 'speedtest';
+      const s = winPelSettings.get();
+      if (s.airplaneMode || !s.wifi || !s.wifiNetwork) {
+        speedState = { status: 'offline', progress: 0, down: 0, up: 0, ping: 0 };
+        render();
+        return;
+      }
+      const targetDown = 312 + Math.round(Math.random() * 68);
+      const targetUp = 184 + Math.round(Math.random() * 42);
+      const targetPing = 11 + Math.round(Math.random() * 7);
+      speedState = { status: 'running', progress: 15, down: Math.round(targetDown * 0.25), up: 0, ping: targetPing };
+      render();
+
+      const steps = [
+        { delay: 280, progress: 42, down: Math.round(targetDown * 0.78), up: 0 },
+        { delay: 560, progress: 68, down: targetDown, up: Math.round(targetUp * 0.45) },
+        { delay: 880, progress: 90, down: targetDown, up: Math.round(targetUp * 0.86) },
+        { delay: 1180, progress: 100, down: targetDown, up: targetUp, done: true },
+      ];
+      for (const st of steps) {
+        timers.push(
+          window.setTimeout(() => {
+            speedState = {
+              status: st.done ? 'done' : 'running',
+              progress: st.progress,
+              down: st.down,
+              up: st.up,
+              ping: targetPing,
+            };
+            render();
+          }, st.delay),
+        );
+      }
+    };
 
     const renderNav = () => {
       nav.replaceChildren(
@@ -688,8 +813,21 @@ const settingsApp: AppDefinition = {
     };
 
     const renderSystem = (s: WinPelSettings) => {
-      const bright = h('input', { class: 'w11-slider', type: 'range', min: '35', max: '100', value: String(s.brightness), 'aria-label': 'Brightness' });
-      bright.addEventListener('input', () => winPelSettings.update({ brightness: Number(bright.value) }));
+      const brightPct = Math.round(((s.brightness - 35) / (100 - 35)) * 100);
+      const bright = h('input', {
+        class: 'w11-slider',
+        type: 'range',
+        min: '35',
+        max: '100',
+        value: String(s.brightness),
+        style: { '--val': `${brightPct}%` } as unknown as Partial<CSSStyleDeclaration>,
+        'aria-label': 'Brightness',
+      });
+      bright.addEventListener('input', () => {
+        const v = Number(bright.value);
+        bright.style.setProperty('--val', `${Math.round(((v - 35) / (100 - 35)) * 100)}%`);
+        winPelSettings.update({ brightness: v });
+      });
 
       body.replaceChildren(
         h('h1', {}, 'System'),
@@ -738,23 +876,191 @@ const settingsApp: AppDefinition = {
       );
     };
 
+    const renderNetwork = (s: WinPelSettings) => {
+      const wifiOn = s.wifi && !s.airplaneMode;
+      const connected = wifiOn && Boolean(s.wifiNetwork);
+      const activeNet = s.wifiNetwork || DEFAULT_WIFI_NETWORK;
+      const toolCard =
+        netTool === 'diagnose'
+          ? h(
+            'div',
+            { class: 'w11-card ws-net-tool' },
+            h(
+              'div',
+              { class: 'ws-net-tool-head' },
+              h('h2', {}, 'Network troubleshooter'),
+              h('button', { class: 'w11-btn', type: 'button', onclick: runDiagnostics }, 'Run again'),
+            ),
+            h(
+              'ul',
+              { class: 'ws-net-steps' },
+              ...diagState.steps.map((st) => h('li', {}, st)),
+            ),
+            diagState.status === 'running'
+              ? h('p', { class: 'w11-muted small' }, 'Diagnosing connection...')
+              : diagState.status === 'ok'
+                ? h('p', { class: 'ws-net-ok' }, 'No network problems found. Your connection is working normally.')
+                : diagState.status === 'issue'
+                  ? h(
+                    'div',
+                    { class: 'ws-net-issue' },
+                    h('p', {}, diagState.issue ?? 'Network connection is offline.'),
+                    h(
+                      'button',
+                      {
+                        class: 'w11-btn primary',
+                        type: 'button',
+                        onclick: () => {
+                          winPelSettings.update({
+                            airplaneMode: false,
+                            wifi: true,
+                            wifiNetwork: winPelSettings.get().wifiNetwork || DEFAULT_WIFI_NETWORK,
+                          });
+                          runDiagnostics();
+                        },
+                      },
+                      'Turn on Wi-Fi',
+                    ),
+                  )
+                  : null,
+          )
+          : netTool === 'speedtest'
+            ? h(
+              'div',
+              { class: 'w11-card ws-net-tool' },
+              h(
+                'div',
+                { class: 'ws-net-tool-head' },
+                h('h2', {}, 'Speed test'),
+                h('button', { class: 'w11-btn', type: 'button', onclick: runSpeedTest }, 'Test again'),
+              ),
+              speedState.status === 'offline'
+                ? h('p', { class: 'w11-muted small' }, 'You are currently offline. Turn on Wi-Fi to run a speed test.')
+                : h(
+                  'div',
+                  { class: 'ws-speed-wrap' },
+                  h(
+                    'div',
+                    { class: 'ws-speed-bar' },
+                    h('div', { class: 'ws-speed-fill', style: { width: `${speedState.progress}%` } }),
+                  ),
+                  h(
+                    'div',
+                    { class: 'ws-speed-metrics' },
+                    h('div', {}, h('small', { class: 'w11-muted' }, 'Download'), h('strong', {}, `${speedState.down} Mbps`)),
+                    h('div', {}, h('small', { class: 'w11-muted' }, 'Upload'), h('strong', {}, `${speedState.up} Mbps`)),
+                    h('div', {}, h('small', { class: 'w11-muted' }, 'Latency'), h('strong', {}, `${speedState.ping} ms`)),
+                  ),
+                  h(
+                    'p',
+                    { class: 'w11-muted small' },
+                    speedState.status === 'done'
+                      ? `Completed on ${activeNet} (5 GHz) · Low latency`
+                      : 'Measuring download and upload throughput...',
+                  ),
+                ),
+            )
+            : null;
+
+      body.replaceChildren(
+        h('h1', {}, 'Network & internet'),
+        h(
+          'div',
+          { class: 'w11-card ws-setting-row' },
+          h(
+            'div',
+            {},
+            h('strong', {}, connected ? s.wifiNetwork : s.airplaneMode ? 'Airplane mode' : 'Not connected'),
+            h('p', { class: 'w11-muted small' }, connected ? 'Connected, secured · Wi-Fi 6E (5 GHz)' : 'No internet access'),
+          ),
+          h('span', { class: `ws-net-badge ${connected ? 'on' : ''}` }, connected ? 'Connected' : 'Disconnected'),
+        ),
+        h(
+          'div',
+          { class: 'w11-card ws-setting-row' },
+          h('div', {}, h('strong', {}, 'Wi-Fi'), h('p', { class: 'w11-muted small' }, 'Connect, manage known networks, metered network')),
+          h('button', {
+            class: `w11-toggle ${wifiOn ? 'on' : ''}`,
+            type: 'button',
+            role: 'switch',
+            'aria-checked': String(wifiOn),
+            onclick: () =>
+              winPelSettings.update(
+                wifiOn
+                  ? { wifi: false }
+                  : { wifi: true, airplaneMode: false, wifiNetwork: s.wifiNetwork || DEFAULT_WIFI_NETWORK },
+              ),
+          }, h('span', { class: 'w11-toggle-knob' })),
+        ),
+        h(
+          'div',
+          { class: 'w11-card ws-setting-row' },
+          h('div', {}, h('strong', {}, 'Airplane mode'), h('p', { class: 'w11-muted small' }, 'Stop wireless communication')),
+          h('button', {
+            class: `w11-toggle ${s.airplaneMode ? 'on' : ''}`,
+            type: 'button',
+            role: 'switch',
+            'aria-checked': String(s.airplaneMode),
+            onclick: () => {
+              const next = !s.airplaneMode;
+              winPelSettings.update(
+                next
+                  ? { airplaneMode: true, wifi: false, bluetooth: false }
+                  : { airplaneMode: false, wifi: true, wifiNetwork: s.wifiNetwork || DEFAULT_WIFI_NETWORK },
+              );
+            },
+          }, h('span', { class: 'w11-toggle-knob' })),
+        ),
+        h(
+          'div',
+          { class: 'w11-card ws-setting-row' },
+          h('div', {}, h('strong', {}, 'Network diagnostics & tools'), h('p', { class: 'w11-muted small' }, 'Troubleshoot connection issues or check network throughput.')),
+          h(
+            'div',
+            { class: 'w11-actions' },
+            h('button', { class: 'w11-btn', type: 'button', onclick: runDiagnostics }, 'Diagnose network'),
+            h('button', { class: 'w11-btn primary', type: 'button', onclick: runSpeedTest }, 'Perform speed test'),
+          ),
+        ),
+        ...(toolCard ? [toolCard] : []),
+      );
+    };
+
     const render = () => {
       const s = winPelSettings.get();
       renderNav();
       if (page === 'personalization') renderPersonalization(s);
       else if (page === 'taskbar') renderTaskbar(s);
+      else if (page === 'network') renderNetwork(s);
       else if (page === 'system') renderSystem(s);
       else renderAbout();
     };
 
     render();
+    if (netTool === 'diagnose') runDiagnostics();
+    else if (netTool === 'speedtest') runSpeedTest();
+
     const unsub = winPelSettings.subscribe(render);
-    return { el, title: 'Settings', onClose: unsub };
+    return {
+      el,
+      title: 'Settings',
+      reopen(nextArg?: string) {
+        parseArg(nextArg);
+        if (netTool === 'diagnose') runDiagnostics();
+        else if (netTool === 'speedtest') runSpeedTest();
+        else render();
+      },
+      onClose: () => {
+        clearTimers();
+        unsub();
+      },
+    };
   },
 };
 
 export const winPelApps: AppDefinition[] = [
   explorerApp,
+  browserApp,
   terminalApp,
   resumeApp,
   projectsApp,
